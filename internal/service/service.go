@@ -2,10 +2,19 @@
 // repository interfaces, never on the api (handler) layer.
 package service
 
+import "strings"
+
+// Client is the core domain entity.
+type Client struct {
+	ID   int    `json:"id"`
+	Name string `json:"name"`
+}
+
 // Repository is the data-access port the service depends on. The concrete
 // implementation lives in internal/store.
 type Repository interface {
 	Ping() error
+	AllClients() ([]Client, error)
 }
 
 // Service orchestrates business logic over its repository dependencies.
@@ -16,4 +25,26 @@ type Service struct {
 // New builds a Service with its injected repository.
 func New(repo Repository) *Service {
 	return &Service{repo: repo}
+}
+
+// SearchClientsByName returns clients whose name contains the given query,
+// matched case-insensitively. An empty query returns all clients.
+func (s *Service) SearchClientsByName(query string) ([]Client, error) {
+	clients, err := s.repo.AllClients()
+	if err != nil {
+		return nil, err
+	}
+
+	needle := strings.ToLower(strings.TrimSpace(query))
+	if needle == "" {
+		return clients, nil
+	}
+
+	matches := make([]Client, 0, len(clients))
+	for _, c := range clients {
+		if strings.Contains(strings.ToLower(c.Name), needle) {
+			matches = append(matches, c)
+		}
+	}
+	return matches, nil
 }

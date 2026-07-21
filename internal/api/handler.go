@@ -3,6 +3,7 @@
 package api
 
 import (
+	"encoding/json"
 	"net/http"
 
 	"gestion-client/internal/service"
@@ -22,7 +23,19 @@ func NewHandler(svc *service.Service) *Handler {
 func (h *Handler) ListenAndServe(addr string) error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", h.health)
+	mux.HandleFunc("/clients/search", h.searchClients)
 	return http.ListenAndServe(addr, mux)
+}
+
+func (h *Handler) searchClients(w http.ResponseWriter, r *http.Request) {
+	clients, err := h.svc.SearchClientsByName(r.URL.Query().Get("q"))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(clients)
 }
 
 func (h *Handler) health(w http.ResponseWriter, _ *http.Request) {
