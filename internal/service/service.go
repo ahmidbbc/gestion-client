@@ -17,6 +17,10 @@ type Client struct {
 type Repository interface {
 	Ping() error
 	AllClients() ([]Client, error)
+	ClientByID(id int) (Client, error)
+	CreateClient(c Client) (Client, error)
+	UpdateClient(c Client) (Client, error)
+	DeleteClient(id int) error
 }
 
 // ListClients returns every client.

@@ -10,6 +10,11 @@ type stubRepo struct {
 func (r stubRepo) Ping() error                   { return nil }
 func (r stubRepo) AllClients() ([]Client, error) { return r.clients, r.err }
 
+func (r stubRepo) ClientByID(int) (Client, error)        { return Client{}, r.err }
+func (r stubRepo) CreateClient(c Client) (Client, error) { return c, r.err }
+func (r stubRepo) UpdateClient(c Client) (Client, error) { return c, r.err }
+func (r stubRepo) DeleteClient(int) error                { return r.err }
+
 func TestSearchClientsByName(t *testing.T) {
 	repo := stubRepo{clients: []Client{
 		{ID: 1, Name: "Alice Martin"},
