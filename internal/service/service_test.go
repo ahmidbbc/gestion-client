@@ -9,13 +9,15 @@ type stubRepo struct {
 	clients []Client
 	err     error
 
-	created *Client
+	byIDErr   error
+	created   *Client
+	deletedID *int
 }
 
 func (r stubRepo) Ping() error                   { return nil }
 func (r stubRepo) AllClients() ([]Client, error) { return r.clients, r.err }
 
-func (r stubRepo) ClientByID(int) (Client, error) { return Client{}, r.err }
+func (r stubRepo) ClientByID(int) (Client, error) { return Client{}, r.byIDErr }
 func (r *stubRepo) CreateClient(c Client) (Client, error) {
 	if r.err != nil {
 		return Client{}, r.err
@@ -26,7 +28,13 @@ func (r *stubRepo) CreateClient(c Client) (Client, error) {
 	return c, nil
 }
 func (r stubRepo) UpdateClient(c Client) (Client, error) { return c, r.err }
-func (r stubRepo) DeleteClient(int) error                { return r.err }
+func (r *stubRepo) DeleteClient(id int) error {
+	if r.err != nil {
+		return r.err
+	}
+	r.deletedID = &id
+	return nil
+}
 
 func TestSearchClientsByName(t *testing.T) {
 	repo := &stubRepo{clients: []Client{
@@ -125,4 +133,31 @@ func TestAddClient(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestDeleteClient(t *testing.T) {
+	t.Run("existing client is deleted", func(t *testing.T) {
+		repo := &stubRepo{}
+		svc := New(repo)
+
+		if err := svc.DeleteClient(7); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if repo.deletedID == nil || *repo.deletedID != 7 {
+			t.Errorf("expected client 7 to be deleted, got %v", repo.deletedID)
+		}
+	})
+
+	t.Run("missing client returns ErrClientNotFound", func(t *testing.T) {
+		repo := &stubRepo{byIDErr: errors.New("not found")}
+		svc := New(repo)
+
+		err := svc.DeleteClient(99)
+		if !errors.Is(err, ErrClientNotFound) {
+			t.Fatalf("got error %v, want ErrClientNotFound", err)
+		}
+		if repo.deletedID != nil {
+			t.Error("missing client should not trigger a delete")
+		}
+	})
 }

@@ -16,6 +16,10 @@ var (
 	ErrPhoneInvalid  = errors.New("phone is invalid")
 )
 
+// ErrClientNotFound is returned when an operation targets a client that does
+// not exist.
+var ErrClientNotFound = errors.New("client not found")
+
 var (
 	emailPattern = regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`)
 	phonePattern = regexp.MustCompile(`^\+?[0-9 ]{6,20}$`)
@@ -79,6 +83,15 @@ func (s *Service) AddClient(c Client) (Client, error) {
 
 	c.ID = 0
 	return s.repo.CreateClient(c)
+}
+
+// DeleteClient verifies the client exists, then removes it via the repository.
+// It returns ErrClientNotFound when no client has the given ID.
+func (s *Service) DeleteClient(id int) error {
+	if _, err := s.repo.ClientByID(id); err != nil {
+		return ErrClientNotFound
+	}
+	return s.repo.DeleteClient(id)
 }
 
 // SearchClientsByName returns clients whose name contains the given query,
