@@ -6,8 +6,10 @@ import "strings"
 
 // Client is the core domain entity.
 type Client struct {
-	ID   int    `json:"id"`
-	Name string `json:"name"`
+	ID    int    `json:"id"`
+	Name  string `json:"name"`
+	Email string `json:"email"`
+	Phone string `json:"phone"`
 }
 
 // Repository is the data-access port the service depends on. The concrete
@@ -15,6 +17,11 @@ type Client struct {
 type Repository interface {
 	Ping() error
 	AllClients() ([]Client, error)
+}
+
+// ListClients returns every client.
+func (s *Service) ListClients() ([]Client, error) {
+	return s.repo.AllClients()
 }
 
 // Service orchestrates business logic over its repository dependencies.

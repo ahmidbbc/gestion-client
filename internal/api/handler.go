@@ -24,7 +24,19 @@ func (h *Handler) ListenAndServe(addr string) error {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/health", h.health)
 	mux.HandleFunc("/clients/search", h.searchClients)
+	mux.HandleFunc("/clients", h.listClients)
 	return http.ListenAndServe(addr, mux)
+}
+
+func (h *Handler) listClients(w http.ResponseWriter, _ *http.Request) {
+	clients, err := h.svc.ListClients()
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(clients)
 }
 
 func (h *Handler) searchClients(w http.ResponseWriter, r *http.Request) {

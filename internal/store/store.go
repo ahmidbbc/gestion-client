@@ -12,9 +12,9 @@ type Store struct {
 func New() *Store {
 	return &Store{
 		clients: []service.Client{
-			{ID: 1, Name: "Alice Martin"},
-			{ID: 2, Name: "Bob Dupont"},
-			{ID: 3, Name: "Charlie Durand"},
+			{ID: 1, Name: "Alice Martin", Email: "alice.martin@example.com", Phone: "0601020304"},
+			{ID: 2, Name: "Bob Dupont", Email: "bob.dupont@example.com", Phone: "0602030405"},
+			{ID: 3, Name: "Charlie Durand", Email: "charlie.durand@example.com", Phone: "0603040506"},
 		},
 	}
 }
