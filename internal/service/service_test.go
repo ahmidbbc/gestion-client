@@ -11,6 +11,7 @@ type stubRepo struct {
 
 	byIDErr   error
 	created   *Client
+	updated   *Client
 	deletedID *int
 }
 
@@ -27,7 +28,14 @@ func (r *stubRepo) CreateClient(c Client) (Client, error) {
 	c.ID = 42
 	return c, nil
 }
-func (r stubRepo) UpdateClient(c Client) (Client, error) { return c, r.err }
+func (r *stubRepo) UpdateClient(c Client) (Client, error) {
+	if r.err != nil {
+		return Client{}, r.err
+	}
+	stored := c
+	r.updated = &stored
+	return c, nil
+}
 func (r *stubRepo) DeleteClient(id int) error {
 	if r.err != nil {
 		return r.err
@@ -129,6 +137,69 @@ func TestAddClient(t *testing.T) {
 				t.Fatalf("got error %v, want %v", err, tc.wantErr)
 			}
 			if repo.created != nil {
+				t.Error("invalid client should not be persisted")
+			}
+		})
+	}
+}
+
+func TestEditClient(t *testing.T) {
+	t.Run("existing client is updated with trimmed fields", func(t *testing.T) {
+		repo := &stubRepo{}
+		svc := New(repo)
+
+		got, err := svc.EditClient(Client{
+			ID:    5,
+			Name:  "  Eve Renard  ",
+			Email: " eve@example.com ",
+			Phone: " 0611223344 ",
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if got.ID != 5 {
+			t.Errorf("got ID %d, want 5", got.ID)
+		}
+		if repo.updated == nil {
+			t.Fatal("expected client to be updated")
+		}
+		if repo.updated.Name != "Eve Renard" || repo.updated.Email != "eve@example.com" || repo.updated.Phone != "0611223344" {
+			t.Errorf("fields not trimmed before storage: %+v", *repo.updated)
+		}
+	})
+
+	t.Run("missing client returns ErrClientNotFound", func(t *testing.T) {
+		repo := &stubRepo{byIDErr: errors.New("not found")}
+		svc := New(repo)
+
+		_, err := svc.EditClient(Client{ID: 99, Name: "X", Email: "a@b.co"})
+		if !errors.Is(err, ErrClientNotFound) {
+			t.Fatalf("got error %v, want ErrClientNotFound", err)
+		}
+		if repo.updated != nil {
+			t.Error("missing client should not trigger an update")
+		}
+	})
+
+	cases := []struct {
+		name    string
+		client  Client
+		wantErr error
+	}{
+		{"missing name", Client{ID: 1, Email: "a@b.co"}, ErrNameRequired},
+		{"missing email", Client{ID: 1, Name: "X"}, ErrEmailRequired},
+		{"invalid email", Client{ID: 1, Name: "X", Email: "nope"}, ErrEmailInvalid},
+		{"invalid phone", Client{ID: 1, Name: "X", Email: "a@b.co", Phone: "abc"}, ErrPhoneInvalid},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &stubRepo{}
+			svc := New(repo)
+			_, err := svc.EditClient(tc.client)
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("got error %v, want %v", err, tc.wantErr)
+			}
+			if repo.updated != nil {
 				t.Error("invalid client should not be persisted")
 			}
 		})

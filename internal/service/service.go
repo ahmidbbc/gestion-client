@@ -64,6 +64,35 @@ func New(repo Repository) *Service {
 // input is trimmed before storage and the persisted client (with its assigned
 // ID) is returned.
 func (s *Service) AddClient(c Client) (Client, error) {
+	c, err := validateClient(c)
+	if err != nil {
+		return Client{}, err
+	}
+
+	c.ID = 0
+	return s.repo.CreateClient(c)
+}
+
+// EditClient verifies the client exists, validates the supplied fields, and
+// persists the update. It returns ErrClientNotFound when no client has c.ID,
+// or a validation error when the fields are invalid.
+func (s *Service) EditClient(c Client) (Client, error) {
+	if _, err := s.repo.ClientByID(c.ID); err != nil {
+		return Client{}, ErrClientNotFound
+	}
+
+	c, err := validateClient(c)
+	if err != nil {
+		return Client{}, err
+	}
+
+	return s.repo.UpdateClient(c)
+}
+
+// validateClient trims the client's fields and enforces the domain rules: name
+// and email are mandatory, email must be well-formed, and phone (when present)
+// must be well-formed. The trimmed client is returned on success.
+func validateClient(c Client) (Client, error) {
 	c.Name = strings.TrimSpace(c.Name)
 	c.Email = strings.TrimSpace(c.Email)
 	c.Phone = strings.TrimSpace(c.Phone)
@@ -81,8 +110,7 @@ func (s *Service) AddClient(c Client) (Client, error) {
 		return Client{}, ErrPhoneInvalid
 	}
 
-	c.ID = 0
-	return s.repo.CreateClient(c)
+	return c, nil
 }
 
 // DeleteClient verifies the client exists, then removes it via the repository.
