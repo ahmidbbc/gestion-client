@@ -2,7 +2,24 @@
 // repository interfaces, never on the api (handler) layer.
 package service
 
-import "strings"
+import (
+	"errors"
+	"regexp"
+	"strings"
+)
+
+// Validation errors returned by AddClient.
+var (
+	ErrNameRequired  = errors.New("name is required")
+	ErrEmailRequired = errors.New("email is required")
+	ErrEmailInvalid  = errors.New("email is invalid")
+	ErrPhoneInvalid  = errors.New("phone is invalid")
+)
+
+var (
+	emailPattern = regexp.MustCompile(`^[^@\s]+@[^@\s]+\.[^@\s]+$`)
+	phonePattern = regexp.MustCompile(`^\+?[0-9 ]{6,20}$`)
+)
 
 // Client is the core domain entity.
 type Client struct {
@@ -36,6 +53,32 @@ type Service struct {
 // New builds a Service with its injected repository.
 func New(repo Repository) *Service {
 	return &Service{repo: repo}
+}
+
+// AddClient validates the supplied fields and persists a new client. Name and
+// email are mandatory; email and (when present) phone must be well-formed. The
+// input is trimmed before storage and the persisted client (with its assigned
+// ID) is returned.
+func (s *Service) AddClient(c Client) (Client, error) {
+	c.Name = strings.TrimSpace(c.Name)
+	c.Email = strings.TrimSpace(c.Email)
+	c.Phone = strings.TrimSpace(c.Phone)
+
+	if c.Name == "" {
+		return Client{}, ErrNameRequired
+	}
+	if c.Email == "" {
+		return Client{}, ErrEmailRequired
+	}
+	if !emailPattern.MatchString(c.Email) {
+		return Client{}, ErrEmailInvalid
+	}
+	if c.Phone != "" && !phonePattern.MatchString(c.Phone) {
+		return Client{}, ErrPhoneInvalid
+	}
+
+	c.ID = 0
+	return s.repo.CreateClient(c)
 }
 
 // SearchClientsByName returns clients whose name contains the given query,

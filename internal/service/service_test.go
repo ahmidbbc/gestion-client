@@ -1,22 +1,35 @@
 package service
 
-import "testing"
+import (
+	"errors"
+	"testing"
+)
 
 type stubRepo struct {
 	clients []Client
 	err     error
+
+	created *Client
 }
 
 func (r stubRepo) Ping() error                   { return nil }
 func (r stubRepo) AllClients() ([]Client, error) { return r.clients, r.err }
 
-func (r stubRepo) ClientByID(int) (Client, error)        { return Client{}, r.err }
-func (r stubRepo) CreateClient(c Client) (Client, error) { return c, r.err }
+func (r stubRepo) ClientByID(int) (Client, error) { return Client{}, r.err }
+func (r *stubRepo) CreateClient(c Client) (Client, error) {
+	if r.err != nil {
+		return Client{}, r.err
+	}
+	stored := c
+	r.created = &stored
+	c.ID = 42
+	return c, nil
+}
 func (r stubRepo) UpdateClient(c Client) (Client, error) { return c, r.err }
 func (r stubRepo) DeleteClient(int) error                { return r.err }
 
 func TestSearchClientsByName(t *testing.T) {
-	repo := stubRepo{clients: []Client{
+	repo := &stubRepo{clients: []Client{
 		{ID: 1, Name: "Alice Martin"},
 		{ID: 2, Name: "Bob Dupont"},
 		{ID: 3, Name: "Charlie Durand"},
@@ -48,6 +61,67 @@ func TestSearchClientsByName(t *testing.T) {
 				if got[i].ID != id {
 					t.Errorf("result %d: got ID %d, want %d", i, got[i].ID, id)
 				}
+			}
+		})
+	}
+}
+
+func TestAddClient(t *testing.T) {
+	t.Run("valid client is persisted with trimmed fields", func(t *testing.T) {
+		repo := &stubRepo{}
+		svc := New(repo)
+
+		got, err := svc.AddClient(Client{
+			ID:    99,
+			Name:  "  Dana Petit  ",
+			Email: "  dana@example.com ",
+			Phone: " 0605060708 ",
+		})
+		if err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+		if got.ID != 42 {
+			t.Errorf("got ID %d, want repository-assigned 42", got.ID)
+		}
+		if repo.created == nil {
+			t.Fatal("expected client to be persisted")
+		}
+		if repo.created.Name != "Dana Petit" || repo.created.Email != "dana@example.com" || repo.created.Phone != "0605060708" {
+			t.Errorf("fields not trimmed before storage: %+v", *repo.created)
+		}
+		if repo.created.ID != 0 {
+			t.Errorf("caller-supplied ID should be reset before create, got %d", repo.created.ID)
+		}
+	})
+
+	t.Run("phone is optional", func(t *testing.T) {
+		repo := &stubRepo{}
+		svc := New(repo)
+		if _, err := svc.AddClient(Client{Name: "No Phone", Email: "np@example.com"}); err != nil {
+			t.Fatalf("unexpected error: %v", err)
+		}
+	})
+
+	cases := []struct {
+		name    string
+		client  Client
+		wantErr error
+	}{
+		{"missing name", Client{Email: "a@b.co"}, ErrNameRequired},
+		{"missing email", Client{Name: "X"}, ErrEmailRequired},
+		{"invalid email", Client{Name: "X", Email: "not-an-email"}, ErrEmailInvalid},
+		{"invalid phone", Client{Name: "X", Email: "a@b.co", Phone: "abc"}, ErrPhoneInvalid},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &stubRepo{}
+			svc := New(repo)
+			_, err := svc.AddClient(tc.client)
+			if !errors.Is(err, tc.wantErr) {
+				t.Fatalf("got error %v, want %v", err, tc.wantErr)
+			}
+			if repo.created != nil {
+				t.Error("invalid client should not be persisted")
 			}
 		})
 	}
